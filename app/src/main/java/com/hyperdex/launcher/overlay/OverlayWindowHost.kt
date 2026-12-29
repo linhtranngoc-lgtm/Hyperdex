@@ -6,6 +6,7 @@ import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
@@ -31,7 +32,11 @@ private class OverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner, V
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
 
+    private var started = false
+
     fun start() {
+        if (started) return
+        started = true
         savedStateController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
@@ -39,6 +44,8 @@ private class OverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner, V
     }
 
     fun destroy() {
+        if (!started) return
+        started = false
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
@@ -46,20 +53,13 @@ private class OverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner, V
     }
 }
 
-class OverlayWindowHost(
-    baseContext: Context,
-    display: Display,
+class OverlayWindowHost private constructor(
+    private val windowContext: Context,
+    private val windowManager: WindowManager,
+    val taskbarHeightPx: Int,
+    val bottomInsetPx: Int,
     private val onOutsidePopupTouch: () -> Unit
 ) {
-    private val displayContext: Context = baseContext.createDisplayContext(display)
-    private val windowContext: Context = displayContext.createWindowContext(
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        null
-    )
-    private val windowManager: WindowManager = windowContext.getSystemService(WindowManager::class.java)
-
-    val taskbarHeightPx: Int = (TASKBAR_HEIGHT_DP * displayContext.resources.displayMetrics.density).roundToInt()
-
     private val lifecycleOwner = OverlayLifecycleOwner()
     private var taskbarView: ComposeView? = null
     private var popupView: ComposeView? = null
@@ -69,42 +69,49 @@ class OverlayWindowHost(
     fun attach(
         taskbarContent: @Composable () -> Unit,
         popupContent: @Composable () -> Unit
-    ) {
-        lifecycleOwner.start()
+    ): Boolean {
+        return runCatching {
+            lifecycleOwner.start()
 
-        val tbView = createComposeView(taskbarContent)
-        val tbParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            taskbarHeightPx,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            buildFlags(focusable = OverlayFocusPolicy.taskbarFocusable(), watchOutside = false),
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.BOTTOM or Gravity.START
-        }
-        windowManager.addView(tbView, tbParams)
-        taskbarView = tbView
-
-        val pView = createComposeView(popupContent).apply {
-            setOnTouchListener { _: View, event: MotionEvent ->
-                if (event.action == MotionEvent.ACTION_OUTSIDE) {
-                    onOutsidePopupTouch()
-                }
-                false
+            val tbView = createComposeView(taskbarContent)
+            val tbParams = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                taskbarHeightPx,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                buildFlags(focusable = OverlayFocusPolicy.taskbarFocusable(), watchOutside = false),
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.START
+                y = bottomInsetPx
             }
+            windowManager.addView(tbView, tbParams)
+            taskbarView = tbView
+
+            val pView = createComposeView(popupContent).apply {
+                setOnTouchListener { _: View, event: MotionEvent ->
+                    if (event.action == MotionEvent.ACTION_OUTSIDE) {
+                        onOutsidePopupTouch()
+                    }
+                    false
+                }
+            }
+            val pParams = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                buildFlags(focusable = false, watchOutside = true),
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.START
+                y = taskbarHeightPx + bottomInsetPx
+            }
+            popupView = pView
+            popupParams = pParams
+            true
+        }.getOrElse {
+            detach()
+            false
         }
-        val pParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            buildFlags(focusable = false, watchOutside = true),
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.BOTTOM or Gravity.START
-            y = taskbarHeightPx
-        }
-        popupView = pView
-        popupParams = pParams
     }
 
     fun updatePopupVisibility(activePopup: ActiveOverlayPopup) {
@@ -117,6 +124,7 @@ class OverlayWindowHost(
             }
             return
         }
+        params.gravity = OverlayFocusPolicy.popupGravity(activePopup)
         params.flags = buildFlags(
             focusable = OverlayFocusPolicy.popupWindowFocusable(activePopup),
             watchOutside = true
@@ -167,5 +175,30 @@ class OverlayWindowHost(
 
     companion object {
         const val TASKBAR_HEIGHT_DP = 56
+
+        fun createOrNull(
+            baseContext: Context,
+            display: Display,
+            onOutsidePopupTouch: () -> Unit
+        ): OverlayWindowHost? = runCatching {
+            val displayContext = baseContext.createDisplayContext(display)
+            val windowContext = displayContext.createWindowContext(
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                null
+            )
+            val windowManager = windowContext.getSystemService(WindowManager::class.java)
+            val taskbarPx = (TASKBAR_HEIGHT_DP * displayContext.resources.displayMetrics.density).roundToInt()
+            val bottomInset = runCatching {
+                windowManager.currentWindowMetrics.windowInsets
+                    .getInsets(WindowInsets.Type.navigationBars()).bottom
+            }.getOrDefault(0)
+            OverlayWindowHost(
+                windowContext = windowContext,
+                windowManager = windowManager,
+                taskbarHeightPx = taskbarPx,
+                bottomInsetPx = bottomInset,
+                onOutsidePopupTouch = onOutsidePopupTouch
+            )
+        }.getOrNull()
     }
 }

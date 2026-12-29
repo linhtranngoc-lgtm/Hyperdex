@@ -2,6 +2,7 @@ package com.hyperdex.launcher.ui.desktop
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,13 +29,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.KeyEventType
@@ -58,7 +63,8 @@ import com.hyperdex.launcher.ui.theme.DesktopWallpaperBackground
 fun DesktopCanvas(
     apps: List<AppEntry>,
     prefs: DesktopPreferences,
-    iconProvider: (String) -> ImageBitmap?,
+    cachedIconProvider: (String) -> ImageBitmap?,
+    iconLoader: suspend (String) -> ImageBitmap?,
     onLaunchApp: (AppEntry, WindowPreset) -> Unit,
     onLaunchSplitWorkspace: () -> Unit,
     onToggleTaskbarPin: (String) -> Unit,
@@ -74,19 +80,30 @@ fun DesktopCanvas(
         prefs.pinnedDesktop.mapNotNull { byPkg[it] }
     }
     var desktopMenuExpanded by remember { mutableStateOf(false) }
+    val rootFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { rootFocusRequester.requestFocus() }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .focusRequester(rootFocusRequester)
+            .focusable()
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val action = KeyboardShortcutMapper.mapKeyEvent(
                     keyCode = keyEvent.nativeKeyEvent.keyCode,
                     isCtrlPressed = keyEvent.isCtrlPressed,
                     isAltPressed = keyEvent.isAltPressed,
-                    isMetaPressed = keyEvent.isMetaPressed
+                    isMetaPressed = keyEvent.isMetaPressed,
+                    repeatCount = keyEvent.nativeKeyEvent.repeatCount
                 )
                 if (action != null) {
+                    if (action == DesktopShortcutAction.ClosePopups) {
+                        desktopMenuExpanded = false
+                    }
                     onShortcutAction(action)
                     true
                 } else {
@@ -120,9 +137,15 @@ fun DesktopCanvas(
             }
 
             items(desktopApps, key = { it.packageName }) { app ->
+                val icon by produceState(
+                    initialValue = cachedIconProvider(app.packageName),
+                    app.packageName
+                ) {
+                    if (value == null) value = iconLoader(app.packageName)
+                }
                 DesktopShortcutTile(
                     app = app,
-                    icon = remember(app.packageName) { iconProvider(app.packageName) },
+                    icon = icon,
                     isPinnedToTaskbar = app.packageName in prefs.pinnedTaskbar,
                     onLaunch = onLaunchApp,
                     onToggleTaskbarPin = onToggleTaskbarPin,

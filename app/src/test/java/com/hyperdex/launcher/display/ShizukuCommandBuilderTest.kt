@@ -39,11 +39,13 @@ class ShizukuCommandBuilderTest {
     }
 
     @Test
-    fun resetDpiGuardIsIdempotentWhenUnmodified() {
+    fun resetDpiGuardRetainsFlagUntilResetActuallySucceeds() {
         val tracker = DpiModificationTracker()
-        assertFalse(tracker.consumeIfModified(2))
+        assertFalse(tracker.isModified(2))
         tracker.markModified(2)
-        assertTrue(tracker.consumeIfModified(2))
-        assertFalse(tracker.consumeIfModified(2))
+        assertTrue(tracker.isModified(2))
+        // Failed reset keeps marker intact; explicit clear removes it
+        tracker.clearModified(2)
+        assertFalse(tracker.isModified(2))
     }
 }

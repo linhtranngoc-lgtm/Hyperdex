@@ -122,11 +122,13 @@ class MainActivity : ComponentActivity() {
                         onApplyDpi = { dpi ->
                             val d = displayInfo ?: return@CompanionDashboard
                             lifecycleScope.launch {
-                                app.preferencesRepository.setCustomDpi(dpi)
                                 val ok = if (dpi == null) {
                                     app.shizukuBridge.resetDisplayDpi(d.displayId)
                                 } else {
                                     app.shizukuBridge.applyDisplayDpi(d.displayId, dpi)
+                                }
+                                if (ok) {
+                                    app.preferencesRepository.setCustomDpi(dpi)
                                 }
                                 Toast.makeText(
                                     this@MainActivity,
@@ -138,8 +140,10 @@ class MainActivity : ComponentActivity() {
                         onResetDpi = {
                             val d = displayInfo ?: return@CompanionDashboard
                             lifecycleScope.launch {
-                                app.preferencesRepository.setCustomDpi(null)
                                 val ok = app.shizukuBridge.resetDisplayDpi(d.displayId)
+                                if (ok) {
+                                    app.preferencesRepository.setCustomDpi(null)
+                                }
                                 Toast.makeText(
                                     this@MainActivity,
                                     if (ok) "Đã đặt lại DPI mặc định" else "Không thể đặt lại DPI qua Shizuku",

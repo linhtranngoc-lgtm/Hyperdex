@@ -35,6 +35,10 @@ class DpiModificationTracker {
         modifiedDisplays.add(displayId)
     }
 
+    fun isModified(displayId: Int): Boolean = modifiedDisplays.contains(displayId)
+
+    fun clearModified(displayId: Int): Boolean = modifiedDisplays.remove(displayId)
+
     fun consumeIfModified(displayId: Int): Boolean = modifiedDisplays.remove(displayId)
 
     fun clearAll() {

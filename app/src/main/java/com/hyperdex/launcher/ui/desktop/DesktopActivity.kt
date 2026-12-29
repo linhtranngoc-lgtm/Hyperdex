@@ -16,6 +16,7 @@ import com.hyperdex.launcher.display.ExternalDisplayInfo
 import com.hyperdex.launcher.model.WindowPreset
 import com.hyperdex.launcher.overlay.DesktopOverlayService
 import com.hyperdex.launcher.overlay.DesktopShortcutAction
+import com.hyperdex.launcher.overlay.KeyboardShortcutMapper
 import com.hyperdex.launcher.overlay.OverlayWindowHost
 import com.hyperdex.launcher.ui.theme.HyperDexTheme
 import kotlinx.coroutines.flow.first
@@ -45,7 +46,8 @@ class DesktopActivity : ComponentActivity() {
                 DesktopCanvas(
                     apps = apps,
                     prefs = prefs,
-                    iconProvider = { pkg -> app.appRepository.getIcon(pkg) },
+                    cachedIconProvider = { pkg -> app.appRepository.getCachedIcon(pkg) },
+                    iconLoader = { pkg -> app.appRepository.loadIcon(pkg) },
                     onLaunchApp = { entry, preset ->
                         val info = currentDisplayInfo() ?: return@DesktopCanvas
                         lifecycleScope.launch {
@@ -101,15 +103,20 @@ class DesktopActivity : ComponentActivity() {
                                 DesktopOverlayService.sendAction(this@DesktopActivity, DesktopOverlayService.ACTION_LAUNCH_SPLIT)
                             }
                             is DesktopShortcutAction.LaunchPinnedSlot -> {
-                                val pkg = prefs.pinnedTaskbar.getOrNull(action.zeroBasedIndex) ?: return@DesktopCanvas
-                                val entry = apps.firstOrNull { it.packageName == pkg } ?: return@DesktopCanvas
+                                val entry = KeyboardShortcutMapper.resolveInstalledPinnedSlot(
+                                    prefs.pinnedTaskbar,
+                                    apps,
+                                    action.zeroBasedIndex
+                                ) ?: return@DesktopCanvas
                                 val info = currentDisplayInfo() ?: return@DesktopCanvas
                                 lifecycleScope.launch {
                                     app.windowLauncher.launchApp(entry, info, WindowPreset.CENTER, taskbarHeightPx())
                                     app.preferencesRepository.recordAppLaunch(entry.packageName)
                                 }
                             }
-                            DesktopShortcutAction.ClosePopups -> Unit
+                            DesktopShortcutAction.ClosePopups -> {
+                                DesktopOverlayService.sendAction(this@DesktopActivity, DesktopOverlayService.ACTION_CLOSE_POPUPS)
+                            }
                         }
                     }
                 )

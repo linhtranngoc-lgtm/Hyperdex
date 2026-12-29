@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,7 +67,8 @@ fun TaskbarBar(
     systemStatus: SystemStatus,
     unreadNotifications: Int,
     activePopup: ActiveOverlayPopup,
-    iconProvider: (String) -> ImageBitmap?,
+    cachedIconProvider: (String) -> ImageBitmap?,
+    iconLoader: suspend (String) -> ImageBitmap?,
     onToggleStartMenu: () -> Unit,
     onLaunchSplitWorkspace: () -> Unit,
     onLaunchApp: (AppEntry, WindowPreset) -> Unit,
@@ -165,9 +167,15 @@ fun TaskbarBar(
                     .horizontalScroll(rememberScrollState())
             ) {
                 pinnedEntries.forEach { entry ->
+                    val icon by produceState(
+                        initialValue = cachedIconProvider(entry.packageName),
+                        entry.packageName
+                    ) {
+                        if (value == null) value = iconLoader(entry.packageName)
+                    }
                     TaskbarAppButton(
                         app = entry,
-                        icon = remember(entry.packageName) { iconProvider(entry.packageName) },
+                        icon = icon,
                         isActiveRecent = entry.packageName in prefs.recentSession,
                         isPinnedToTaskbar = true,
                         isPinnedToDesktop = entry.packageName in prefs.pinnedDesktop,
@@ -187,9 +195,15 @@ fun TaskbarBar(
                             .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
                     )
                     recentOnlyEntries.forEach { entry ->
+                        val icon by produceState(
+                            initialValue = cachedIconProvider(entry.packageName),
+                            entry.packageName
+                        ) {
+                            if (value == null) value = iconLoader(entry.packageName)
+                        }
                         TaskbarAppButton(
                             app = entry,
-                            icon = remember(entry.packageName) { iconProvider(entry.packageName) },
+                            icon = icon,
                             isActiveRecent = true,
                             isPinnedToTaskbar = false,
                             isPinnedToDesktop = entry.packageName in prefs.pinnedDesktop,

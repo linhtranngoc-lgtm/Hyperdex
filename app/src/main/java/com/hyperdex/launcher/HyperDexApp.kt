@@ -8,8 +8,13 @@ import com.hyperdex.launcher.display.ShizukuBridge
 import com.hyperdex.launcher.notifications.NotificationStore
 import com.hyperdex.launcher.system.SystemStatusMonitor
 import com.hyperdex.launcher.window.WindowLauncher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 class HyperDexApp : Application() {
+    val appIoScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     lateinit var appRepository: AppRepository
         private set
     lateinit var preferencesRepository: PreferencesRepository

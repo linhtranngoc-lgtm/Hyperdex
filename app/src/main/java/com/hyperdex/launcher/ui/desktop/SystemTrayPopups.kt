@@ -68,7 +68,6 @@ fun SystemTrayPopupHost(
     Box(
         contentAlignment = Alignment.BottomEnd,
         modifier = Modifier
-            .fillMaxWidth()
             .padding(end = 12.dp, bottom = 8.dp)
     ) {
         when (activePopup) {
@@ -158,7 +157,7 @@ private fun NotificationCenterPopup(
         shadowElevation = 14.dp,
         modifier = Modifier
             .width(380.dp)
-            .heightIn(min = 220.dp, max = 460.dp)
+            .heightIn(min = 200.dp, max = 420.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(

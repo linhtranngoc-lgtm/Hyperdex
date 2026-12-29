@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 
 enum class ShizukuStatus {
@@ -76,13 +77,16 @@ class ShizukuBridge(private val context: Context) {
     }
 
     suspend fun resetDisplayDpi(displayId: Int): Boolean {
-        dpiTracker.consumeIfModified(displayId)
-        return runShellCommand(ShizukuCommandBuilder.resetDensityCommand(displayId))
+        val ok = runShellCommand(ShizukuCommandBuilder.resetDensityCommand(displayId))
+        if (ok) dpiTracker.clearModified(displayId)
+        return ok
     }
 
     suspend fun resetDpiIfModified(displayId: Int): Boolean {
-        if (!dpiTracker.consumeIfModified(displayId)) return false
-        return runShellCommand(ShizukuCommandBuilder.resetDensityCommand(displayId))
+        if (!dpiTracker.isModified(displayId)) return false
+        val ok = runShellCommand(ShizukuCommandBuilder.resetDensityCommand(displayId))
+        if (ok) dpiTracker.clearModified(displayId)
+        return ok
     }
 
     suspend fun startActivityViaShell(
@@ -106,24 +110,35 @@ class ShizukuBridge(private val context: Context) {
     }
 
     private suspend fun runShellCommand(command: Array<String>): Boolean = withContext(Dispatchers.IO) {
-        if (_status.value != ShizukuStatus.READY) return@withContext false
-        runCatching {
-            val method = Shizuku::class.java.getDeclaredMethod(
-                "newProcess",
-                Array<String>::class.java,
-                Array<String>::class.java,
-                String::class.java
-            )
-            method.isAccessible = true
-            val process = method.invoke(null, command, null, null) as Process
-            val exitCode = process.waitFor()
-            process.destroy()
-            exitCode == 0
-        }.getOrDefault(false)
+        val liveReady = _status.value == ShizukuStatus.READY &&
+            runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        if (!liveReady) return@withContext false
+
+        withTimeoutOrNull(SHELL_TIMEOUT_MS) {
+            var process: Process? = null
+            try {
+                val method = Shizuku::class.java.getDeclaredMethod(
+                    "newProcess",
+                    Array<String>::class.java,
+                    Array<String>::class.java,
+                    String::class.java
+                )
+                method.isAccessible = true
+                process = method.invoke(null, command, null, null) as Process
+                runCatching { process.inputStream.bufferedReader().use { it.readText() } }
+                runCatching { process.errorStream.bufferedReader().use { it.readText() } }
+                process.waitFor() == 0
+            } catch (_: Throwable) {
+                false
+            } finally {
+                runCatching { process?.destroy() }
+            }
+        } ?: false
     }
 
     companion object {
         private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         private const val REQUEST_CODE_SHIZUKU = 9401
+        private const val SHELL_TIMEOUT_MS = 5_000L
     }
 }

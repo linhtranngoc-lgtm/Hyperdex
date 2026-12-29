@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
@@ -35,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,7 +69,9 @@ import com.hyperdex.launcher.ui.theme.DexLightPanelSurface
 fun StartMenuOverlay(
     apps: List<AppEntry>,
     prefs: DesktopPreferences,
-    iconProvider: (String) -> ImageBitmap?,
+    cachedIconProvider: (String) -> ImageBitmap?,
+    iconLoader: suspend (String) -> ImageBitmap?,
+    onDropdownOpenChange: (Boolean) -> Unit,
     onLaunchApp: (AppEntry, WindowPreset) -> Unit,
     onToggleTaskbarPin: (String) -> Unit,
     onToggleDesktopPin: (String) -> Unit,
@@ -81,6 +87,7 @@ fun StartMenuOverlay(
     var selectedTab by remember { mutableStateOf(AppTab.OFFICE_AND_WEB) }
     var highlightedIndex by remember { mutableIntStateOf(0) }
     val searchFocusRequester = remember { FocusRequester() }
+    val gridState = rememberLazyGridState()
 
     val filtered = remember(apps, query, selectedTab, prefs.recentSession) {
         AppCatalogFilter.filter(apps, query, selectedTab, prefs.recentSession)
@@ -90,14 +97,19 @@ fun StartMenuOverlay(
         runCatching { searchFocusRequester.requestFocus() }
     }
 
-    LaunchedEffect(filtered.size) {
+    LaunchedEffect(filtered) {
         highlightedIndex = 0
+    }
+
+    LaunchedEffect(highlightedIndex, filtered.size) {
+        if (filtered.isNotEmpty() && highlightedIndex in filtered.indices) {
+            runCatching { gridState.animateScrollToItem(highlightedIndex) }
+        }
     }
 
     Box(
         contentAlignment = Alignment.BottomStart,
         modifier = Modifier
-            .fillMaxWidth()
             .padding(start = 12.dp, bottom = 8.dp)
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -111,10 +123,12 @@ fun StartMenuOverlay(
                         true
                     }
                     Key.DirectionRight -> {
+                        if (query.isNotEmpty()) return@onPreviewKeyEvent false
                         if (filtered.isNotEmpty()) highlightedIndex = (highlightedIndex + 1).coerceAtMost(filtered.lastIndex)
                         true
                     }
                     Key.DirectionLeft -> {
+                        if (query.isNotEmpty()) return@onPreviewKeyEvent false
                         if (filtered.isNotEmpty()) highlightedIndex = (highlightedIndex - 1).coerceAtLeast(0)
                         true
                     }
@@ -136,8 +150,8 @@ fun StartMenuOverlay(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
             shadowElevation = 14.dp,
             modifier = Modifier
-                .width(560.dp)
-                .height(480.dp)
+                .widthIn(min = 360.dp, max = 560.dp)
+                .heightIn(min = 240.dp, max = 460.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -195,7 +209,7 @@ fun StartMenuOverlay(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f)
+                            .height(180.dp)
                     ) {
                         Text(
                             text = if (query.isNotBlank()) "Không tìm thấy ứng dụng phù hợp" else "Chưa có ứng dụng trong mục này",
@@ -204,19 +218,27 @@ fun StartMenuOverlay(
                     }
                 } else {
                     LazyVerticalGrid(
+                        state = gridState,
                         columns = GridCells.Fixed(4),
                         contentPadding = PaddingValues(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.heightIn(max = 310.dp)
                     ) {
                         itemsIndexed(filtered, key = { _, item -> item.packageName }) { idx, app ->
+                            val icon by produceState(
+                                initialValue = cachedIconProvider(app.packageName),
+                                app.packageName
+                            ) {
+                                if (value == null) value = iconLoader(app.packageName)
+                            }
                             StartMenuAppTile(
                                 app = app,
-                                icon = remember(app.packageName) { iconProvider(app.packageName) },
+                                icon = icon,
                                 highlighted = idx == highlightedIndex,
                                 isPinnedToTaskbar = app.packageName in prefs.pinnedTaskbar,
                                 isPinnedToDesktop = app.packageName in prefs.pinnedDesktop,
+                                onDropdownOpenChange = onDropdownOpenChange,
                                 onLaunch = onLaunchApp,
                                 onToggleTaskbarPin = onToggleTaskbarPin,
                                 onToggleDesktopPin = onToggleDesktopPin,
@@ -237,6 +259,7 @@ private fun StartMenuAppTile(
     highlighted: Boolean,
     isPinnedToTaskbar: Boolean,
     isPinnedToDesktop: Boolean,
+    onDropdownOpenChange: (Boolean) -> Unit,
     onLaunch: (AppEntry, WindowPreset) -> Unit,
     onToggleTaskbarPin: (String) -> Unit,
     onToggleDesktopPin: (String) -> Unit,
@@ -255,7 +278,10 @@ private fun StartMenuAppTile(
                 )
                 .desktopClickable(
                     onPrimaryClick = { onLaunch(app, WindowPreset.CENTER) },
-                    onSecondaryClick = { menuExpanded = true }
+                    onSecondaryClick = {
+                        menuExpanded = true
+                        onDropdownOpenChange(true)
+                    }
                 )
                 .padding(vertical = 10.dp, horizontal = 6.dp)
         ) {
@@ -291,7 +317,10 @@ private fun StartMenuAppTile(
             app = app,
             isPinnedToTaskbar = isPinnedToTaskbar,
             isPinnedToDesktop = isPinnedToDesktop,
-            onDismiss = { menuExpanded = false },
+            onDismiss = {
+                menuExpanded = false
+                onDropdownOpenChange(false)
+            },
             onLaunch = onLaunch,
             onToggleTaskbarPin = onToggleTaskbarPin,
             onToggleDesktopPin = onToggleDesktopPin,

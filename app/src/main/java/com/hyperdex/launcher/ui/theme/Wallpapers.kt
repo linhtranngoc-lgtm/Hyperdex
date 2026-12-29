@@ -20,6 +20,24 @@ import com.hyperdex.launcher.data.BuiltinWallpaper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+object WallpaperSampleCalculator {
+    const val DEFAULT_MAX_DIMENSION = 2560
+
+    fun calculateInSampleSize(
+        width: Int,
+        height: Int,
+        maxDimension: Int = DEFAULT_MAX_DIMENSION
+    ): Int {
+        if (width <= 0 || height <= 0 || maxDimension <= 0) return 1
+        var sampleSize = 1
+        val largest = maxOf(width, height)
+        while (largest / sampleSize > maxDimension) {
+            sampleSize *= 2
+        }
+        return sampleSize
+    }
+}
+
 fun wallpaperBrush(wallpaper: BuiltinWallpaper): Brush = when (wallpaper) {
     BuiltinWallpaper.AURORA -> Brush.linearGradient(
         colors = listOf(Color(0xFF091526), Color(0xFF0E3454), Color(0xFF134E5E), Color(0xFF0A192F))
@@ -76,8 +94,17 @@ private suspend fun loadCustomWallpaper(context: Context, uriString: String): Im
     withContext(Dispatchers.IO) {
         runCatching {
             val uri = Uri.parse(uriString)
+            val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                BitmapFactory.decodeStream(stream, null, boundsOptions)
+            }
+            val sampleSize = WallpaperSampleCalculator.calculateInSampleSize(
+                boundsOptions.outWidth,
+                boundsOptions.outHeight
+            )
+            val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOptions)?.asImageBitmap()
             }
         }.getOrNull()
     }

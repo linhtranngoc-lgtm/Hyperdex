@@ -63,8 +63,8 @@ class DisplayMonitor(private val context: Context) {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         display.getRealMetrics(metrics)
-        val width = if (mode.physicalWidth > 0) mode.physicalWidth else metrics.widthPixels
-        val height = if (mode.physicalHeight > 0) mode.physicalHeight else metrics.heightPixels
+        val width = if (metrics.widthPixels > 0) metrics.widthPixels else mode.physicalWidth
+        val height = if (metrics.heightPixels > 0) metrics.heightPixels else mode.physicalHeight
         return ExternalDisplayInfo(
             displayId = display.displayId,
             widthPx = width,

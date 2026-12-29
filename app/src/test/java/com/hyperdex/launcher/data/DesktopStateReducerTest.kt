@@ -62,4 +62,23 @@ class DesktopStateReducerTest {
         assertEquals("com.android.chrome", left?.packageName)
         assertEquals("com.microsoft.office.excel", right?.packageName)
     }
+
+    @Test
+    fun resolveSplitPairNeverReturnsDuplicateAppWhenFallbackCollidesWithSurvivingSide() {
+        val collidingLeft = DesktopPreferences.empty().copy(
+            splitLeftPackage = "com.deleted.browser",
+            splitRightPackage = "com.android.chrome"
+        )
+        val (left1, right1) = DesktopStateReducer.resolveSplitPair(collidingLeft, apps)
+        assertEquals("com.android.chrome", right1?.packageName)
+        assertEquals("com.microsoft.office.word", left1?.packageName)
+
+        val collidingRight = DesktopPreferences.empty().copy(
+            splitLeftPackage = "com.microsoft.office.word",
+            splitRightPackage = "com.deleted.office"
+        )
+        val (left2, right2) = DesktopStateReducer.resolveSplitPair(collidingRight, apps)
+        assertEquals("com.microsoft.office.word", left2?.packageName)
+        assertEquals("com.android.chrome", right2?.packageName)
+    }
 }

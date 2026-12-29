@@ -115,10 +115,19 @@ object DesktopStateReducer {
     ): Pair<AppEntry?, AppEntry?> {
         val byPkg = installedApps.associateBy { it.packageName }
         val (fallbackLeft, fallbackRight) = AppCatalogFilter.defaultSplitPair(installedApps)
-        val left = prefs.splitLeftPackage?.let { byPkg[it] } ?: fallbackLeft?.let { byPkg[it] }
-        val right = prefs.splitRightPackage?.let { byPkg[it] }
-            ?: fallbackRight?.let { byPkg[it] }
+        val savedLeft = prefs.splitLeftPackage?.let { byPkg[it] }
+        val savedRight = prefs.splitRightPackage?.let { byPkg[it] }
+
+        val left = savedLeft
+            ?: fallbackLeft?.takeIf { it != savedRight?.packageName }?.let { byPkg[it] }
+            ?: fallbackRight?.takeIf { it != savedRight?.packageName }?.let { byPkg[it] }
+            ?: installedApps.firstOrNull { it.packageName != savedRight?.packageName }
+
+        val right = savedRight?.takeIf { it.packageName != left?.packageName }
+            ?: fallbackRight?.takeIf { it != left?.packageName }?.let { byPkg[it] }
+            ?: fallbackLeft?.takeIf { it != left?.packageName }?.let { byPkg[it] }
             ?: installedApps.firstOrNull { it.packageName != left?.packageName }
+
         return Pair(left, right)
     }
 }

@@ -41,17 +41,24 @@ class AppRepository(private val context: Context) {
                 category = AppCatalogFilter.classify(pkg, label)
             )
         }.sortedBy { AppCatalogFilter.normalizeVietnamese(it.label) }
+        iconCache.evictAll()
         _apps.value = list
     }
 
-    fun getIcon(packageName: String): ImageBitmap? {
+    fun getCachedIcon(packageName: String): ImageBitmap? = iconCache.get(packageName)
+
+    suspend fun loadIcon(packageName: String): ImageBitmap? {
         iconCache.get(packageName)?.let { return it }
-        val drawable = runCatching { context.packageManager.getApplicationIcon(packageName) }.getOrNull()
-            ?: return null
-        val bitmap = drawableToBitmap(drawable, ICON_SIZE_PX).asImageBitmap()
-        iconCache.put(packageName, bitmap)
-        return bitmap
+        return withContext(Dispatchers.IO) {
+            val drawable = runCatching { context.packageManager.getApplicationIcon(packageName) }.getOrNull()
+                ?: return@withContext null
+            val bitmap = drawableToBitmap(drawable, ICON_SIZE_PX).asImageBitmap()
+            iconCache.put(packageName, bitmap)
+            bitmap
+        }
     }
+
+    fun getIcon(packageName: String): ImageBitmap? = iconCache.get(packageName)
 
     private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
         if (drawable is BitmapDrawable && drawable.bitmap != null) {
