@@ -10,6 +10,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+data class DisplayCandidate(
+    val displayId: Int,
+    val isOff: Boolean,
+    val isPrivate: Boolean,
+    val isPresentation: Boolean
+)
+
+object DisplaySelector {
+    fun selectExternal(candidates: List<DisplayCandidate>): DisplayCandidate? {
+        val eligible = candidates.filter { candidate ->
+            candidate.displayId != 0 && !candidate.isOff && !candidate.isPrivate
+        }
+        return eligible.firstOrNull { it.isPresentation } ?: eligible.firstOrNull()
+    }
+}
+
 data class ExternalDisplayInfo(
     val displayId: Int,
     val widthPx: Int,
@@ -50,10 +66,18 @@ class DisplayMonitor(private val context: Context) {
     }
 
     fun refresh() {
-        val candidate = displayManager.displays.firstOrNull { display ->
-            display.displayId != Display.DEFAULT_DISPLAY && display.state != Display.STATE_OFF
+        val displays = displayManager.displays
+        val candidates = displays.map { display ->
+            DisplayCandidate(
+                displayId = display.displayId,
+                isOff = display.state == Display.STATE_OFF,
+                isPrivate = (display.flags and Display.FLAG_PRIVATE) != 0,
+                isPresentation = (display.flags and Display.FLAG_PRESENTATION) != 0
+            )
         }
-        _externalDisplay.value = candidate?.let { toInfo(it) }
+        val selectedId = DisplaySelector.selectExternal(candidates)?.displayId
+        val selected = displays.firstOrNull { it.displayId == selectedId }
+        _externalDisplay.value = selected?.let { toInfo(it) }
     }
 
     fun getDisplayById(displayId: Int): Display? = displayManager.getDisplay(displayId)

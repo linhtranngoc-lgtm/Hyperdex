@@ -26,6 +26,15 @@ object ShizukuCommandBuilder {
 
     fun enableFreeformSupportCommand(): Array<String> =
         arrayOf("settings", "put", "global", "enable_freeform_support", "1")
+
+    fun rotateDisplayCommand(displayId: Int, rotation: Int): Array<String> =
+        arrayOf("wm", "user-rotation", "-d", displayId.toString(), "lock", rotation.coerceIn(0, 3).toString())
+
+    fun freeDisplayRotationCommand(displayId: Int): Array<String> =
+        arrayOf("wm", "user-rotation", "-d", displayId.toString(), "free")
+
+    fun tapDisplayCommand(displayId: Int, x: Int, y: Int): Array<String> =
+        arrayOf("input", "-d", displayId.toString(), "tap", x.coerceAtLeast(0).toString(), y.coerceAtLeast(0).toString())
 }
 
 class DpiModificationTracker {

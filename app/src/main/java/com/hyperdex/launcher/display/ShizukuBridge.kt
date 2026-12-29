@@ -3,6 +3,7 @@ package com.hyperdex.launcher.display
 import android.content.Context
 import android.content.pm.PackageManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -107,6 +108,23 @@ class ShizukuBridge(private val context: Context) {
         val a = runShellCommand(ShizukuCommandBuilder.enableDesktopModeSettingCommand())
         val b = runShellCommand(ShizukuCommandBuilder.enableFreeformSupportCommand())
         return a && b
+    }
+
+    suspend fun routeInputToExternalDisplay(
+        displayId: Int,
+        widthPx: Int,
+        heightPx: Int
+    ): Boolean {
+        val r1 = runShellCommand(ShizukuCommandBuilder.rotateDisplayCommand(displayId, 1))
+        if (!r1) return false
+        delay(350L)
+        runShellCommand(ShizukuCommandBuilder.rotateDisplayCommand(displayId, 0))
+        delay(250L)
+        runShellCommand(ShizukuCommandBuilder.freeDisplayRotationCommand(displayId))
+        delay(250L)
+        val cx = (widthPx / 2).coerceAtLeast(100)
+        val cy = (heightPx / 2).coerceAtLeast(100)
+        return runShellCommand(ShizukuCommandBuilder.tapDisplayCommand(displayId, cx, cy))
     }
 
     private suspend fun runShellCommand(command: Array<String>): Boolean = withContext(Dispatchers.IO) {

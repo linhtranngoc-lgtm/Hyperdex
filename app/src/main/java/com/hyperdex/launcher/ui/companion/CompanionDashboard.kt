@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
@@ -76,6 +77,7 @@ fun CompanionDashboard(
     apps: List<AppEntry>,
     onToggleDesktop: () -> Unit,
     onEnterOledBlackout: () -> Unit,
+    onRouteMouseKeyboardToExternal: () -> Unit,
     onOpenOverlayPermission: () -> Unit,
     onOpenHyperOsPopupPermission: () -> Unit,
     onOpenNotificationPermission: () -> Unit,
@@ -189,6 +191,21 @@ fun CompanionDashboard(
                     }
 
                     if (desktopRunning) {
+                        OutlinedButton(
+                            onClick = onRouteMouseKeyboardToExternal,
+                            enabled = displayInfo != null && checklist.shizukuStatus == ShizukuStatus.READY,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Mouse, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (checklist.shizukuStatus == ShizukuStatus.READY) {
+                                    "Đẩy chuột & bàn phím sang màn hình ngoài"
+                                } else {
+                                    "Đẩy chuột & phím sang màn hình ngoài (cần Shizuku)"
+                                }
+                            )
+                        }
                         OutlinedButton(
                             onClick = onEnterOledBlackout,
                             modifier = Modifier.fillMaxWidth()

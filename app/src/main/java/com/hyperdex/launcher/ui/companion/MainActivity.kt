@@ -94,6 +94,17 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onEnterOledBlackout = { oledBlackoutActive = true },
+                        onRouteMouseKeyboardToExternal = {
+                            val d = displayInfo ?: return@CompanionDashboard
+                            lifecycleScope.launch {
+                                val ok = app.shizukuBridge.routeInputToExternalDisplay(d.displayId, d.widthPx, d.heightPx)
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    if (ok) "Đã đẩy chuột & bàn phím sang màn hình ngoài" else "Cần bật Shizuku để đẩy chuột & phím tự động",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
                         onOpenOverlayPermission = { HyperOsPermissionChecker.openOverlaySettings(this@MainActivity) },
                         onOpenHyperOsPopupPermission = { HyperOsPermissionChecker.openHyperOsPopupPermission(this@MainActivity) },
                         onOpenNotificationPermission = { HyperOsPermissionChecker.openNotificationAccessSettings(this@MainActivity) },

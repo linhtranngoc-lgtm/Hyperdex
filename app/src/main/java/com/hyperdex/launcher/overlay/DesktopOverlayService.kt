@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Rect
 import android.os.IBinder
 import android.os.SystemClock
 import android.provider.Settings
@@ -20,6 +21,7 @@ import com.hyperdex.launcher.R
 import com.hyperdex.launcher.data.DesktopPreferences
 import com.hyperdex.launcher.data.DesktopStateReducer
 import com.hyperdex.launcher.display.ExternalDisplayInfo
+import com.hyperdex.launcher.display.ShizukuStatus
 import com.hyperdex.launcher.model.AppEntry
 import com.hyperdex.launcher.model.WindowPreset
 import com.hyperdex.launcher.notifications.HyperDexNotificationListener
@@ -310,13 +312,39 @@ class DesktopOverlayService : Service() {
     }
 
     private fun launchDesktopBackdrop(info: ExternalDisplayInfo) {
-        val intent = Intent(this, DesktopActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val app = HyperDexApp.instance
+        serviceScope.launch {
+            val launchedViaShell = if (app.shizukuBridge.status.value == ShizukuStatus.READY) {
+                app.shizukuBridge.startActivityViaShell(
+                    displayId = info.displayId,
+                    packageName = packageName,
+                    activityName = DesktopActivity::class.java.name,
+                    fullscreen = true
+                )
+            } else {
+                false
+            }
+            if (!launchedViaShell) {
+                val intent = Intent(this@DesktopOverlayService, DesktopActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                val options = ActivityOptions.makeBasic().apply {
+                    launchDisplayId = info.displayId
+                    setLaunchBounds(Rect(0, 0, info.widthPx, info.heightPx))
+                    runCatching {
+                        val method = ActivityOptions::class.java.getMethod(
+                            "setLaunchWindowingMode",
+                            Int::class.javaPrimitiveType
+                        )
+                        method.invoke(this, WINDOWING_MODE_FULLSCREEN)
+                    }
+                }
+                runCatching { startActivity(intent, options.toBundle()) }
+            }
+            if (app.shizukuBridge.status.value == ShizukuStatus.READY) {
+                app.shizukuBridge.routeInputToExternalDisplay(info.displayId, info.widthPx, info.heightPx)
+            }
         }
-        val options = ActivityOptions.makeBasic().apply {
-            launchDisplayId = info.displayId
-        }
-        runCatching { startActivity(intent, options.toBundle()) }
     }
 
     private fun launchAppOnCurrentDisplay(entry: AppEntry, preset: WindowPreset) {
@@ -397,6 +425,7 @@ class DesktopOverlayService : Service() {
     companion object {
         private const val CHANNEL_ID = "hyperdex_desktop_service"
         private const val NOTIFICATION_ID = 1001
+        private const val WINDOWING_MODE_FULLSCREEN = 1
         const val ACTION_STOP = "com.hyperdex.launcher.ACTION_STOP"
         const val ACTION_TOGGLE_START_MENU = "com.hyperdex.launcher.ACTION_TOGGLE_START_MENU"
         const val ACTION_CLOSE_POPUPS = "com.hyperdex.launcher.ACTION_CLOSE_POPUPS"

@@ -48,4 +48,28 @@ class ShizukuCommandBuilderTest {
         tracker.clearModified(2)
         assertFalse(tracker.isModified(2))
     }
+
+    @Test
+    fun inputRoutingCommandsBuildExactRotationAndCenterTapSequence() {
+        assertArrayEquals(
+            arrayOf("wm", "user-rotation", "-d", "9", "lock", "1"),
+            ShizukuCommandBuilder.rotateDisplayCommand(9, 1)
+        )
+        assertArrayEquals(
+            arrayOf("wm", "user-rotation", "-d", "9", "lock", "0"),
+            ShizukuCommandBuilder.rotateDisplayCommand(9, 0)
+        )
+        assertArrayEquals(
+            arrayOf("wm", "user-rotation", "-d", "9", "free"),
+            ShizukuCommandBuilder.freeDisplayRotationCommand(9)
+        )
+        assertArrayEquals(
+            arrayOf("input", "-d", "9", "tap", "1280", "720"),
+            ShizukuCommandBuilder.tapDisplayCommand(9, 1280, 720)
+        )
+        assertArrayEquals(
+            arrayOf("input", "-d", "9", "tap", "0", "0"),
+            ShizukuCommandBuilder.tapDisplayCommand(9, -10, -5)
+        )
+    }
 }
