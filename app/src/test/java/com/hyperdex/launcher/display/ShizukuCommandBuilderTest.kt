@@ -1,0 +1,49 @@
+package com.hyperdex.launcher.display
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ShizukuCommandBuilderTest {
+    @Test
+    fun clampDpiEnforcesSafeRange120To640() {
+        assertEquals(120, ShizukuCommandBuilder.clampDpi(50))
+        assertEquals(240, ShizukuCommandBuilder.clampDpi(240))
+        assertEquals(640, ShizukuCommandBuilder.clampDpi(1200))
+    }
+
+    @Test
+    fun densityCommandsTargetExplicitDisplayId() {
+        assertArrayEquals(
+            arrayOf("wm", "density", "200", "-d", "2"),
+            ShizukuCommandBuilder.setDensityCommand(2, 200)
+        )
+        assertArrayEquals(
+            arrayOf("wm", "density", "reset", "-d", "2"),
+            ShizukuCommandBuilder.resetDensityCommand(2)
+        )
+    }
+
+    @Test
+    fun launchCommandsUseFreeformMode5AndFullscreenMode1() {
+        assertArrayEquals(
+            arrayOf("am", "start", "--display", "2", "--windowingMode", "5", "-n", "com.android.chrome/Main"),
+            ShizukuCommandBuilder.launchFreeformCommand(2, "com.android.chrome", "Main")
+        )
+        assertArrayEquals(
+            arrayOf("am", "start", "--display", "2", "--windowingMode", "1", "-n", "com.hyperdex.launcher/.ui.desktop.DesktopActivity"),
+            ShizukuCommandBuilder.launchFullscreenCommand(2, "com.hyperdex.launcher", ".ui.desktop.DesktopActivity")
+        )
+    }
+
+    @Test
+    fun resetDpiGuardIsIdempotentWhenUnmodified() {
+        val tracker = DpiModificationTracker()
+        assertFalse(tracker.consumeIfModified(2))
+        tracker.markModified(2)
+        assertTrue(tracker.consumeIfModified(2))
+        assertFalse(tracker.consumeIfModified(2))
+    }
+}
